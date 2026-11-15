@@ -185,11 +185,18 @@
     }
   }
   function goHome() {
+    const page = location.pathname.replace(/\/+$/, '').toLowerCase();
+    filter = page === '/polls' ? 'poll' : page === '/rankings' ? 'ranking' : 'all';
+    document.body.dataset.route = filter === 'all' ? 'home' : filter === 'poll' ? 'polls' : 'rankings';
     currentThread = null;
     dashboardMode = false;
     const dashboard = $('#dashboardPanel'); if (dashboard) dashboard.hidden = true;
-    $('#threadDetail').hidden = true; $('#threadFeed').hidden = false; $('#typeSwitch').hidden = false;
-    $('#pageTitle').textContent = 'Fan questions, open floor.'; $('#breadcrumb').innerHTML = 'Discover <b>/</b> Community';
+    $('#threadDetail').hidden = true; $('#threadFeed').hidden = false; $('#typeSwitch').hidden = filter !== 'all';
+    $('#pageTitle').textContent = filter === 'poll' ? 'Polls' : filter === 'ranking' ? 'Rankings' : 'Fan questions, open floor.';
+    $('#breadcrumb').innerHTML = filter === 'poll' ? 'Discover <b>/</b> Polls' : filter === 'ranking' ? 'Discover <b>/</b> Rankings' : 'Discover <b>/</b> Community';
+    $$('.side-link[data-filter-link]').forEach(link => link.classList.toggle('active', link.dataset.filterLink === filter));
+    $$('.nav [data-filter-link]').forEach(link => link.classList.toggle('current', link.dataset.filterLink === filter));
+    $$('#typeSwitch button').forEach(button => button.classList.toggle('active', button.dataset.mode === filter));
     renderFeed();
   }
   async function renderRoute() {
@@ -305,7 +312,7 @@
       dashboard = document.createElement('section'); dashboard.id = 'dashboardPanel'; dashboard.className = 'dashboard-panel';
       $('#typeSwitch').after(dashboard);
     }
-    dashboard.innerHTML = `<div class="dashboard-top"><div><span class="eyebrow">${canCreate ? 'CREATOR WORKSPACE' : 'YOUR FANDOM ROOM'}</span><h2>${canCreate ? 'Create something fans can debate.' : 'The latest from your fandoms.'}</h2><p>${canCreate ? 'Publish an image poll or ranking for the community.' : 'Catch up on the newest polls and rankings, and join the conversation.'}</p></div>${canCreate ? '<div class="dashboard-actions"><button class="create" data-dashboard-create="poll">＋ Create a poll</button><button class="create" data-dashboard-create="ranking">＋ Create a ranking</button></div>' : '<div class="dashboard-prompts"><button class="feature-upgrade" id="dashboardUpgrade">Upgrade to Premium</button><a class="feature-download" href="https://chromewebstore.google.com/detail/nbmmplanbdlgeacfdihflofadoeigelf?utm_source=item-share-cb" target="_blank" rel="noopener"><img src="images/chrome-icon.webp" alt="">Download Chrome extension ↗</a></div>'}</div><div class="dashboard-latest" id="dashboardLatest">Loading the latest polls and rankings…</div>`;
+    dashboard.innerHTML = `<div class="dashboard-top"><div><span class="eyebrow">${canCreate ? 'CREATOR WORKSPACE' : 'YOUR FANDOM ROOM'}</span><h2>${canCreate ? 'Create something fans can debate.' : 'The latest from your fandoms.'}</h2><p>${canCreate ? 'Publish a poll or ranking for the community.' : 'Catch up on the newest polls and rankings, and join the conversation.'}</p></div>${canCreate ? '<div class="dashboard-actions"><button class="create" data-dashboard-create="poll">＋ Create a poll</button><button class="create" data-dashboard-create="ranking">＋ Create a ranking</button></div>' : '<div class="dashboard-prompts"><button class="feature-upgrade" id="dashboardUpgrade">Upgrade to Premium</button><a class="feature-download" href="https://chromewebstore.google.com/detail/nbmmplanbdlgeacfdihflofadoeigelf?utm_source=item-share-cb" target="_blank" rel="noopener"><img src="images/chrome-icon.webp" alt="">Download Chrome extension ↗</a></div>'}</div><div class="dashboard-latest" id="dashboardLatest">Loading the latest polls and rankings…</div>`;
     dashboard.hidden = false;
     $$('[data-dashboard-create]', dashboard).forEach(button => button.addEventListener('click', () => requirePremium(() => { filter = button.dataset.dashboardCreate; openCreate(); $('#createType').value = filter; setCreateMode(filter); })));
     $('#dashboardUpgrade')?.addEventListener('click', () => openBackdrop('premiumBackdrop'));
@@ -322,7 +329,7 @@
     card.setAttribute('role', 'link'); card.setAttribute('aria-label', `Open ${thread.thread_type}: ${thread.title}`);
     const name = authorName(thread); const items = [...(thread.items || [])].sort((a, b) => a.position - b.position);
     const strip = items.slice(0, 4).map(item => `<div class="thumb"><img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.label)}" loading="lazy"></div>`).join('');
-    card.innerHTML = `<div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${thread.thread_type === 'poll' ? 'Image poll' : 'Ranking'}</span></div><h2 class="thread-card-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="thread-desc">${escapeHtml(thread.context)}</p>` : ''}<div class="thumb-strip">${strip}</div><div class="thread-card-foot"><span>${items.length} choices</span><span>${thread.thread_type === 'poll' ? (thread.poll_mode === 'single' ? 'Choose one' : 'Choose multiple') : (thread.ranking_mode === 'full' ? 'Order every item' : 'Top three')}</span><span class="open-label">Open discussion&nbsp; ↗</span></div>`;
+    card.innerHTML = `<div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${thread.thread_type === 'poll' ? 'Poll' : 'Ranking'}</span></div><h2 class="thread-card-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="thread-desc">${escapeHtml(thread.context)}</p>` : ''}<div class="thumb-strip">${strip}</div><div class="thread-card-foot"><span>${items.length} choices</span><span>${thread.thread_type === 'poll' ? (thread.poll_mode === 'single' ? 'Choose one' : 'Choose multiple') : (thread.ranking_mode === 'full' ? 'Order every item' : 'Top three')}</span><span class="open-label">Open discussion&nbsp; ↗</span></div>`;
     card.addEventListener('click', () => routeToThread(thread.id));
     card.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); routeToThread(thread.id); } });
     return card;
@@ -387,7 +394,7 @@
     $('#breadcrumb').innerHTML = `Discover <b>/</b> ${escapeHtml(thread.topic)}`;
     const pollResponseCount = pollResults.reduce((sum, row) => sum + Number(row.response_count || 0), 0);
     const pollResultLabel = thread.poll_mode === 'multiple' ? 'selections' : 'votes';
-    $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">← Back to discover</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${mode === 'poll' ? 'Image poll' : 'Ranking'}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${mode === 'poll' ? `<div class="detail-items" id="pollChoices">${renderItems(thread, 'poll', hasVoted ? pollResults : [], selectedPollItems)}</div>` : `<div class="rank-list" id="rankingChoices">${rankingRows}</div><p class="rank-stat">${thread.ranking_mode === 'full' ? 'Reorder every item to submit your list.' : `Choose ${Math.min(3, items.length)} items and set their order.`}</p><div class="ranking-feedback"><strong>Do you agree with this ranking?</strong><div class="ranking-feedback-actions"><button type="button" data-ranking-opinion="agree" class="${feedback.my_vote === 'agree' ? 'selected' : ''}">Agree</button><button type="button" data-ranking-opinion="disagree" class="${feedback.my_vote === 'disagree' ? 'selected' : ''}">Disagree</button></div><div class="ranking-feedback-counts" ${feedback.my_vote ? '' : 'hidden'}><span>Agree <b>${Number(feedback.agree || 0)}</b></span><span>Disagree <b>${Number(feedback.disagree || 0)}</b></span></div></div>`}<div class="detail-actions"><span>${mode === 'poll' ? (hasVoted ? `${pollResponseCount} ${pollResultLabel} · results revealed` : 'Results are visible after your vote') : (hasResponse ? 'Your ranking is saved. You can update it.' : 'Rankings show each item’s community average.')}</span><button class="share-thread" id="shareThread">↗ Share thread</button></div><button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button><section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
+    $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">← Back to discover</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${mode === 'poll' ? 'Poll' : 'Ranking'}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${mode === 'poll' ? `<div class="detail-items" id="pollChoices">${renderItems(thread, 'poll', hasVoted ? pollResults : [], selectedPollItems)}</div>` : `<div class="rank-list" id="rankingChoices">${rankingRows}</div><p class="rank-stat">${thread.ranking_mode === 'full' ? 'Reorder every item to submit your list.' : `Choose ${Math.min(3, items.length)} items and set their order.`}</p><div class="ranking-feedback"><strong>Do you agree with this ranking?</strong><div class="ranking-feedback-actions"><button type="button" data-ranking-opinion="agree" class="${feedback.my_vote === 'agree' ? 'selected' : ''}">Agree</button><button type="button" data-ranking-opinion="disagree" class="${feedback.my_vote === 'disagree' ? 'selected' : ''}">Disagree</button></div><div class="ranking-feedback-counts" ${feedback.my_vote ? '' : 'hidden'}><span>Agree <b>${Number(feedback.agree || 0)}</b></span><span>Disagree <b>${Number(feedback.disagree || 0)}</b></span></div></div>`}<div class="detail-actions"><span>${mode === 'poll' ? (hasVoted ? `${pollResponseCount} ${pollResultLabel} · results revealed` : 'Results are visible after your vote') : (hasResponse ? 'Your ranking is saved. You can update it.' : 'Rankings show each item’s community average.')}</span><button class="share-thread" id="shareThread">↗ Share thread</button></div><button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button><section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
     $('#backHome').addEventListener('click', () => { history.pushState(null, '', location.pathname); goHome(); });
     $('#shareThread').addEventListener('click', () => shareThread(thread));
     $('#responseButton').addEventListener('click', () => requireAuth(() => submitResponse(thread)));
@@ -485,11 +492,9 @@
     dashboardMode = false;
     const dashboard = $('#dashboardPanel'); if (dashboard) dashboard.hidden = true;
     if (!keepOwnThreads) ownThreads = false;
-    filter = next; $('#threadDetail').hidden = true; $('#threadFeed').hidden = false; $('#typeSwitch').hidden = false;
-    $$('#typeSwitch button').forEach(button => button.classList.toggle('active', button.dataset.mode === filter));
-    $$('.side-link[data-filter-link]').forEach(link => link.classList.toggle('active', link.dataset.filterLink === filter));
-    $('#pageTitle').textContent = ownThreads ? 'Your threads' : filter === 'poll' ? 'Image polls' : filter === 'ranking' ? 'Community rankings' : 'Fan questions, open floor.';
-    renderFeed();
+    const path = next === 'poll' ? '/polls' : next === 'ranking' ? '/rankings' : '/';
+    if (location.pathname !== path || location.search) history.pushState(null, '', path);
+    goHome();
   }
   function addChoiceRow(label = '', file = null) {
     const root = $('#choiceFields'); if (root.children.length >= 12) { toast('A thread can have up to 12 choices.'); return; }
@@ -523,6 +528,7 @@
   }
   function setCreateMode(type) {
     const ranking = type === 'ranking';
+    $('[name="threadTypeChoice"][value="' + type + '"]').checked = true;
     $('#createBackdrop').classList.toggle('ranking-workspace-open', ranking);
     $('#createForm').classList.toggle('ranking-workspace-form', ranking);
     $('#createHeading').textContent = ranking ? 'Build your ranking' : 'Start a thread';
@@ -543,7 +549,7 @@
     if (items.length < 2) { $('#createError').textContent = 'Add at least two images to build this thread.'; return; }
     if (items.some(item => !item.label.trim() || !item.file)) { $('#createError').textContent = 'Add a label and image for every choice.'; return; }
     const type = $('#createType').value; const closeDays = Number($('#pollClose').value);
-    const draft = { type, title: $('#threadTitleInput').value.trim(), topic: $('#threadTopic').value.trim(), context: $('#threadContext').value.trim(), items,
+    const draft = { type, title: $('#threadTitleInput').value.trim(), topic: $('#threadTopic').value.trim() || 'General', context: $('#threadContext').value.trim(), items,
       pollMode: $('#pollMode').value, rankingMode: $('#rankingMode').value, closesAt: type === 'poll' && closeDays ? new Date(Date.now() + closeDays * 86400000).toISOString() : null };
     $('#publishThread').disabled = true; $('#publishThread').textContent = 'Publishing…';
     try {
@@ -655,6 +661,11 @@
     $('#authTabSignin').addEventListener('click', () => { authMode = 'signin'; updateAuthMode(); });
     $('#createButton').addEventListener('click', () => requirePremium(openCreate));
     $('#createForm').addEventListener('submit', event => { event.preventDefault(); requireAuth(() => submitCreate(event)); });
+    $$('.choice-toggle input[type="radio"]').forEach(input => input.addEventListener('change', () => {
+      const select = $('#' + input.closest('.choice-toggle').dataset.choiceGroup);
+      select.value = input.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }));
     $('#createType').addEventListener('change', event => {
       const poll = event.target.value === 'poll';
       $('#choiceFields').innerHTML = '';
@@ -673,7 +684,7 @@
     });
     $('#searchInput').addEventListener('input', event => { searchText = event.target.value.trim(); if (currentThread) return; renderFeed(); });
     $$('#typeSwitch button').forEach(button => button.addEventListener('click', () => setFilter(button.dataset.mode)));
-    $$('[data-filter-link]').forEach(link => link.addEventListener('click', event => { event.preventDefault(); setFilter(link.dataset.filterLink); $('#community').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    $$('[data-filter-link]').forEach(link => link.addEventListener('click', event => { event.preventDefault(); setFilter(link.dataset.filterLink); }));
     $('#myThreads').addEventListener('click', () => { if (!currentUser) { pendingAction = openDashboard; openAuth(); return; } openDashboard(); });
     $$('[data-close="auth"]').forEach(button => button.addEventListener('click', () => closeBackdrop('authBackdrop')));
     $$('[data-close="premium"]').forEach(button => button.addEventListener('click', () => closeBackdrop('premiumBackdrop')));

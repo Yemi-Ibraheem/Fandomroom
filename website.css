@@ -99,3 +99,7 @@ body.support-body[data-theme="dark"] .support-status[data-state="success"]{color
 .ranking-feedback-counts b{color:var(--text);font-weight:600}
 .auth-error.auth-success{color:var(--lime)}
 .forgot-password{display:block;margin:8px 0 0 auto;font-size:12px;font-weight:500}
+
+.field-label{display:block;font-weight:650;font-size:11px;margin:0 0 7px}.choice-toggle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.choice-toggle label{position:relative;margin:0!important;cursor:pointer}.choice-toggle input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}.choice-toggle label span{display:flex;align-items:center;justify-content:center;min-height:40px;padding:9px 12px;border:1px solid var(--line);border-radius:7px;background:#10120f;color:var(--muted);font-size:12px;font-weight:650;transition:border-color .15s,color .15s,background .15s}.choice-toggle input:checked+span{border-color:var(--lime);background:#252a1c;color:var(--lime);box-shadow:inset 0 0 0 1px var(--lime)}.choice-toggle input:focus-visible+span{outline:2px solid var(--lime);outline-offset:2px}
+
+body[data-route="polls"] .landing-hero,body[data-route="polls"] .featured-poll,body[data-route="polls"] .featured-ranking,body[data-route="rankings"] .landing-hero,body[data-route="rankings"] .featured-poll,body[data-route="rankings"] .featured-ranking{display:none}
