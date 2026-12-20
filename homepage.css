@@ -1,13 +1,14 @@
 .brand{display:flex;align-items:center;gap:9px;text-decoration:none}
-.shell>.topbar{position:absolute;top:0;left:50%;z-index:6;width:100vw;transform:translateX(-50%);background:transparent;border-color:#ffffff2b;backdrop-filter:none}
-body[data-theme="light"] .topbar{background:transparent;border-color:#ffffff2b}
-body[data-theme="light"] .topbar .brand-name{color:#f5f4f0}
-body[data-theme="light"] .topbar .brand-name span{color:var(--lime)}
-body[data-theme="light"] .topbar .nav{color:#dedde0}
-body[data-theme="light"] .topbar .nav a.current,body[data-theme="light"] .topbar .nav a:hover{color:#f5f4f0}
-body[data-theme="light"] .topbar .search{background:#10110f70;border-color:#ffffff40;color:#fff}
-body[data-theme="light"] .topbar .search::placeholder{color:#d3d1d5}
-body[data-theme="light"] .topbar .theme-toggle{border-color:#ffffff50;color:#f5f4f0}
+html,body{overflow-x:clip}
+body[data-route="home"] .shell>.topbar{position:absolute;top:0;left:0;right:0;z-index:6;width:100%;transform:none;background:transparent;border-color:#ffffff2b;backdrop-filter:none}
+body[data-theme="light"][data-route="home"] .topbar{background:transparent;border-color:#ffffff2b}
+body[data-theme="light"][data-route="home"] .topbar .brand-name{color:#f5f4f0}
+body[data-theme="light"][data-route="home"] .topbar .brand-name span{color:var(--lime)}
+body[data-theme="light"][data-route="home"] .topbar .nav{color:#dedde0}
+body[data-theme="light"][data-route="home"] .topbar .nav a.current,body[data-theme="light"][data-route="home"] .topbar .nav a:hover{color:#f5f4f0}
+body[data-theme="light"][data-route="home"] .topbar .search{background:#10110f70;border-color:#ffffff40;color:#fff}
+body[data-theme="light"][data-route="home"] .topbar .search::placeholder{color:#d3d1d5}
+body[data-theme="light"][data-route="home"] .topbar .theme-toggle{border-color:#ffffff50;color:#f5f4f0}
 .brand img.brand-icon{width:36px;height:36px;object-fit:contain;flex:none}
 .brand-name{font-family:Manrope,Inter,ui-sans-serif,system-ui,sans-serif;font-size:19px;font-weight:800;letter-spacing:-.9px;color:var(--text);white-space:nowrap}
 .brand-name span{color:var(--lime)}

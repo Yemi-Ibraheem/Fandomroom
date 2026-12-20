@@ -116,7 +116,14 @@
     }
   }
   function openBackdrop(id) { $(`#${id}`).classList.add('open'); }
-  function closeBackdrop(id) { $(`#${id}`).classList.remove('open'); }
+  function closeBackdrop(id) {
+    const el = $(`#${id}`);
+    if (!el) return;
+    el.classList.remove('open');
+    if (id === 'createBackdrop') {
+      el.classList.remove('ranking-workspace-open', 'tier-workspace-open');
+    }
+  }
   function requireAuth(action) {
     if (currentUser) return action();
     pendingAction = action;
@@ -196,7 +203,7 @@
     currentThread = null;
     dashboardMode = false;
     const dashboard = $('#dashboardPanel'); if (dashboard) dashboard.hidden = true;
-    $('#threadDetail').hidden = true; $('#threadFeed').hidden = false; $('#typeSwitch').hidden = filter !== 'all';
+    $('#threadDetail').hidden = true; $('#threadFeed').hidden = false; $('#typeSwitch').hidden = false;
     $('#pageTitle').textContent = filter === 'poll' ? 'Polls' : filter === 'ranking' ? 'Rankings' : filter === 'tier_list' ? 'Tier Lists' : 'Fan questions, open floor.';
     $('#breadcrumb').innerHTML = filter === 'poll' ? 'Discover <b>/</b> Polls' : filter === 'ranking' ? 'Discover <b>/</b> Rankings' : filter === 'tier_list' ? 'Discover <b>/</b> Tier Lists' : 'Discover <b>/</b> Community';
     $$('.side-link[data-filter-link]').forEach(link => link.classList.toggle('active', link.dataset.filterLink === filter));
@@ -207,18 +214,24 @@
   async function renderRoute() {
     const id = new URLSearchParams(location.search).get('thread');
     if (!id) { goHome(); return; }
+    document.body.dataset.route = 'thread';
     $('#threadFeed').hidden = true; $('#typeSwitch').hidden = true; $('#threadDetail').hidden = false;
     const dashboard = $('#dashboardPanel'); if (dashboard) dashboard.hidden = true;
     $('#feedState').hidden = true; $('#pageTitle').textContent = 'Fandom Room thread';
     $('#breadcrumb').innerHTML = 'Discover <b>/</b> <span>Thread</span>';
     $('#threadDetail').innerHTML = '<div class="state-message">Loading this thread…</div>';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const bindErrorBack = () => {
+      $('[data-back-home]', $('#threadDetail'))?.addEventListener('click', () => { history.pushState(null, '', location.pathname); goHome(); });
+    };
     try {
       const thread = await api.loadThread(id);
-      if (!thread) { $('#threadDetail').innerHTML = '<div class="empty"><strong>Thread not found</strong>This link may be out of date.</div>'; return; }
+      if (!thread) { $('#threadDetail').innerHTML = '<div class="empty"><button class="back-link" data-back-home>← Back to discover</button><strong>Thread not found</strong>This link may be out of date.</div>'; bindErrorBack(); return; }
       analytics('thread_viewed', { thread_type: thread.thread_type });
       currentThread = thread; await renderThread(thread);
     } catch (error) {
-      $('#threadDetail').innerHTML = `<div class="empty"><strong>Could not load this thread</strong>${escapeHtml(niceError(error))}</div>`;
+      $('#threadDetail').innerHTML = `<div class="empty"><button class="back-link" data-back-home>← Back to discover</button><strong>Could not load this thread</strong>${escapeHtml(niceError(error))}</div>`;
+      bindErrorBack();
     }
   }
   async function renderFeed() {
@@ -307,6 +320,7 @@
     dashboardMode = true;
     ownThreads = false;
     filter = 'all';
+    document.body.dataset.route = 'dashboard';
     $('#threadDetail').hidden = true; $('#threadFeed').hidden = false; $('#typeSwitch').hidden = false;
     $$('#typeSwitch button').forEach(button => button.classList.toggle('active', button.dataset.mode === 'all'));
     $('#pageTitle').textContent = 'Your dashboard';
@@ -317,8 +331,9 @@
       dashboard = document.createElement('section'); dashboard.id = 'dashboardPanel'; dashboard.className = 'dashboard-panel';
       $('#typeSwitch').after(dashboard);
     }
-    dashboard.innerHTML = `<div class="dashboard-top"><div><span class="eyebrow">${canCreate ? 'CREATOR WORKSPACE' : 'YOUR FANDOM ROOM'}</span><h2>${canCreate ? 'Create something fans can debate.' : 'The latest from your fandoms.'}</h2><p>${canCreate ? 'Publish a poll, ranking, or tier list for the community.' : 'Catch up on the newest polls, rankings, and tier lists, and join the conversation.'}</p></div>${canCreate ? '<div class="dashboard-actions"><button class="create" data-dashboard-create="poll">＋ Create a poll</button><button class="create" data-dashboard-create="ranking">＋ Create a ranking</button><button class="create" data-dashboard-create="tier_list">＋ Create a tier list</button></div>' : '<div class="dashboard-prompts"><button class="feature-upgrade" id="dashboardUpgrade">Upgrade to Premium</button><a class="feature-download" href="https://chromewebstore.google.com/detail/nbmmplanbdlgeacfdihflofadoeigelf?utm_source=item-share-cb" target="_blank" rel="noopener"><img src="images/chrome-icon.webp" alt="">Download Chrome extension ↗</a></div>'}</div><div class="dashboard-latest" id="dashboardLatest">Loading the latest polls and rankings…</div>`;
+    dashboard.innerHTML = `<button type="button" class="back-link" id="dashboardBack">← Back to discover</button><div class="dashboard-top"><div><span class="eyebrow">${canCreate ? 'CREATOR WORKSPACE' : 'YOUR FANDOM ROOM'}</span><h2>${canCreate ? 'Create something fans can debate.' : 'The latest from your fandoms.'}</h2><p>${canCreate ? 'Publish a poll, ranking, or tier list for the community.' : 'Catch up on the newest polls, rankings, and tier lists, and join the conversation.'}</p></div>${canCreate ? '<div class="dashboard-actions"><button class="create" data-dashboard-create="poll">＋ Create a poll</button><button class="create" data-dashboard-create="ranking">＋ Create a ranking</button><button class="create" data-dashboard-create="tier_list">＋ Create a tier list</button></div>' : '<div class="dashboard-prompts"><button class="feature-upgrade" id="dashboardUpgrade">Upgrade to Premium</button><a class="feature-download" href="https://chromewebstore.google.com/detail/nbmmplanbdlgeacfdihflofadoeigelf?utm_source=item-share-cb" target="_blank" rel="noopener"><img src="images/chrome-icon.webp" alt="">Download Chrome extension ↗</a></div>'}</div><div class="dashboard-latest" id="dashboardLatest">Loading the latest polls and rankings…</div>`;
     dashboard.hidden = false;
+    $('#dashboardBack')?.addEventListener('click', () => setFilter('all'));
     $$('[data-dashboard-create]', dashboard).forEach(button => button.addEventListener('click', () => requirePremium(() => { filter = button.dataset.dashboardCreate; openCreate(); $('#createType').value = filter; setCreateMode(filter); })));
     $('#dashboardUpgrade')?.addEventListener('click', () => openBackdrop('premiumBackdrop'));
     try {
@@ -327,7 +342,7 @@
       $$('[data-dashboard-thread]', dashboard).forEach(button => button.addEventListener('click', () => routeToThread(button.dataset.dashboardThread)));
     } catch { dashboard.querySelector('#dashboardLatest').textContent = 'Could not load the latest posts.'; }
     renderFeed();
-    $('#community').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
   function makeThreadCard(thread) {
     const card = document.createElement('article'); card.className = 'thread-card'; card.tabIndex = 0;
@@ -430,7 +445,11 @@
       : isTierList
         ? `${(thread.tier_config || []).length} tiers · ${items.length} images`
         : (hasResponse ? 'Your ranking is saved. You can update it.' : 'Rankings show each item’s community average.');
-    $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">← Back to discover</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${threadTypeLabel(mode)}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${bodySection}<div class="detail-actions"><span>${detailStatus}</span><button class="share-thread" id="shareThread">↗ Share thread</button></div>${isTierList ? '' : `<button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button>`}<section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
+    const backLabel = location.pathname.replace(/\/+$/, '').toLowerCase() === '/rankings' ? '← Back to rankings'
+      : location.pathname.replace(/\/+$/, '').toLowerCase() === '/tier-lists' ? '← Back to tier lists'
+      : location.pathname.replace(/\/+$/, '').toLowerCase() === '/polls' ? '← Back to polls'
+      : '← Back to discover';
+    $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">${backLabel}</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${threadTypeLabel(mode)}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${bodySection}<div class="detail-actions"><span>${detailStatus}</span><button class="share-thread" id="shareThread">↗ Share thread</button></div>${isTierList ? '' : `<button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button>`}<section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
     $('#backHome').addEventListener('click', () => { history.pushState(null, '', location.pathname); goHome(); });
     $('#shareThread').addEventListener('click', () => shareThread(thread));
     $('#responseButton')?.addEventListener('click', () => requireAuth(() => submitResponse(thread)));
@@ -787,6 +806,10 @@
     $$('[data-close="premium"]').forEach(button => button.addEventListener('click', () => closeBackdrop('premiumBackdrop')));
     $$('[data-close="create"]').forEach(button => button.addEventListener('click', () => closeBackdrop('createBackdrop')));
     $$('.modal-backdrop').forEach(backdrop => backdrop.addEventListener('click', event => { if (event.target === backdrop) closeBackdrop(backdrop.id); }));
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      ['createBackdrop', 'authBackdrop', 'premiumBackdrop'].forEach(closeBackdrop);
+    });
     window.addEventListener('popstate', renderRoute);
   }
   function initLandingCarousel() {

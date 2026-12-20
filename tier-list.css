@@ -721,10 +721,10 @@ body[data-theme="light"] .tier-action-btn.primary {
   color: #D4FF54;
 }
 
-/* Wide workspace modal for Tier Lists (reuses ranking-workspace layout cleanly) */
+/* Wide workspace modal for Tier Lists (inherits full-bleed ranking-workspace-open layout) */
 .tier-workspace-open .create-modal {
-  width: min(1160px, 100%);
-  max-width: 1160px;
+  width: 100%;
+  max-width: none;
 }
 
 @media (max-width: 760px) {
