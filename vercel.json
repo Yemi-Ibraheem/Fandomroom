@@ -5,6 +5,7 @@
   "rewrites": [
     { "source": "/polls", "destination": "/index.html" },
     { "source": "/rankings", "destination": "/index.html" },
+    { "source": "/tier-lists", "destination": "/index.html" },
     { "source": "/blog/sitemap.xml", "destination": "/api/blog-sitemap" },
     { "source": "/blog/:slug", "destination": "/api/blog-article?slug=:slug" },
     { "source": "/blog", "destination": "/api/blog-index" },

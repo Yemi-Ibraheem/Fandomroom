@@ -162,14 +162,21 @@
         const item = draft.items[index];
         const imageUrl = await uploadImage(item.file, active.user.id, threadId, index + 1);
         uploaded.push(imageUrl);
-        items.push({ label: item.label.trim(), image_url: imageUrl });
+        items.push({
+          label: item.label.trim(),
+          image_url: imageUrl,
+          ...(item.tier_key ? { tier_key: item.tier_key } : {})
+        });
       }
       const poll = draft.type === 'poll';
+      const ranking = draft.type === 'ranking';
+      const tierList = draft.type === 'tier_list';
       await request('rpc/create_fandomroom_thread', { method: 'POST', body: JSON.stringify({
         p_thread_id: threadId, p_thread_type: draft.type, p_title: draft.title, p_context: draft.context,
         p_topic: draft.topic, p_anime_slug: draft.topic.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'general',
-        p_poll_mode: poll ? draft.pollMode : null, p_ranking_mode: poll ? null : draft.rankingMode,
-        p_closes_at: draft.closesAt, p_items: items
+        p_poll_mode: poll ? draft.pollMode : null, p_ranking_mode: ranking ? draft.rankingMode : null,
+        p_closes_at: poll ? draft.closesAt : null, p_items: items,
+        p_tier_config: tierList ? draft.tiers : null
       }) }, true);
       return threadId;
     } catch (error) {
@@ -181,16 +188,48 @@
       throw error;
     }
   }
+  const threadSelectWithTiers = 'id,thread_type,title,context,topic,anime_slug,poll_mode,ranking_mode,tier_config,closes_at,created_at,author:profiles!threads_author_id_fkey(username),items:thread_items!thread_items_thread_id_fkey(id,label,image_url,position,tier_key)';
+  const threadSelectLegacy = 'id,thread_type,title,context,topic,anime_slug,poll_mode,ranking_mode,closes_at,created_at,author:profiles!threads_author_id_fkey(username),items:thread_items!thread_items_thread_id_fkey(id,label,image_url,position)';
+  let supportsTierSchema = null;
   async function listThreads(type = 'all', query = '', authorId = '') {
-    const filters = { select: 'id,thread_type,title,context,topic,anime_slug,poll_mode,ranking_mode,closes_at,created_at,author:profiles!threads_author_id_fkey(username),items:thread_items!thread_items_thread_id_fkey(id,label,image_url,position)', order: 'created_at.desc', limit: '40' };
-    if (type !== 'all') filters.thread_type = `eq.${type}`;
-    if (authorId) filters.author_id = `eq.${authorId}`;
-    if (query) filters.title = `ilike.*${query.replace(/[%,()]/g, '')}*`;
-    return request(`threads?${params(filters)}`);
+    const base = { order: 'created_at.desc', limit: '40' };
+    if (type !== 'all') base.thread_type = `eq.${type}`;
+    if (authorId) base.author_id = `eq.${authorId}`;
+    if (query) base.title = `ilike.*${query.replace(/[%,()]/g, '')}*`;
+    if (supportsTierSchema === false) {
+      if (type === 'tier_list') return [];
+      return request(`threads?${params({ select: threadSelectLegacy, ...base })}`);
+    }
+    try {
+      const rows = await request(`threads?${params({ select: threadSelectWithTiers, ...base })}`);
+      supportsTierSchema = true;
+      return rows;
+    } catch (error) {
+      if (/tier_config|tier_key|does not exist|could not find/i.test(error?.message || '')) {
+        supportsTierSchema = false;
+        if (type === 'tier_list') return [];
+        return request(`threads?${params({ select: threadSelectLegacy, ...base })}`);
+      }
+      throw error;
+    }
   }
   async function loadThread(id) {
-    const rows = await request(`threads?${params({ select: 'id,thread_type,title,context,topic,anime_slug,poll_mode,ranking_mode,closes_at,created_at,author:profiles!threads_author_id_fkey(username),items:thread_items!thread_items_thread_id_fkey(id,label,image_url,position)', id: `eq.${id}`, limit: '1' })}`);
-    return rows[0] || null;
+    if (supportsTierSchema === false) {
+      const rows = await request(`threads?${params({ select: threadSelectLegacy, id: `eq.${id}`, limit: '1' })}`);
+      return rows[0] || null;
+    }
+    try {
+      const rows = await request(`threads?${params({ select: threadSelectWithTiers, id: `eq.${id}`, limit: '1' })}`);
+      supportsTierSchema = true;
+      return rows[0] || null;
+    } catch (error) {
+      if (/tier_config|tier_key|does not exist|could not find/i.test(error?.message || '')) {
+        supportsTierSchema = false;
+        const rows = await request(`threads?${params({ select: threadSelectLegacy, id: `eq.${id}`, limit: '1' })}`);
+        return rows[0] || null;
+      }
+      throw error;
+    }
   }
   async function loadMyResponse(id) {
     const active = await getSession();

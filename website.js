@@ -19,6 +19,8 @@
   let featuredRanking = null;
   let featuredPollSelection = [];
   let toastTimer;
+  let tierListBuilder = null;
+  let detailTierBoard = null;
   const translationLanguages = {
     fr: { flag: '🇫🇷', name: 'French' },
     es: { flag: '🇪🇸', name: 'Spanish' },
@@ -169,11 +171,14 @@
     history.pushState(null, '', url.pathname + url.search);
     return renderRoute();
   }
+  function threadTypeLabel(type) {
+    return type === 'poll' ? 'Poll' : type === 'tier_list' ? 'Tier List' : 'Ranking';
+  }
   function shareUrl(id) { return `${location.origin}/api/share?thread=${encodeURIComponent(id)}`; }
   async function shareThread(thread) {
     const url = shareUrl(thread.id);
     const title = thread.title;
-    const text = `Join the ${thread.thread_type} and discussion on Fandom Room.`;
+    const text = `Join the ${threadTypeLabel(thread.thread_type).toLowerCase()} and discussion on Fandom Room.`;
     try {
       if (navigator.share) await navigator.share({ title, text, url });
       else { await navigator.clipboard.writeText(url); toast('Thread link copied.'); }
@@ -186,14 +191,14 @@
   }
   function goHome() {
     const page = location.pathname.replace(/\/+$/, '').toLowerCase();
-    filter = page === '/polls' ? 'poll' : page === '/rankings' ? 'ranking' : 'all';
-    document.body.dataset.route = filter === 'all' ? 'home' : filter === 'poll' ? 'polls' : 'rankings';
+    filter = page === '/polls' ? 'poll' : page === '/rankings' ? 'ranking' : page === '/tier-lists' ? 'tier_list' : 'all';
+    document.body.dataset.route = filter === 'all' ? 'home' : filter === 'poll' ? 'polls' : filter === 'tier_list' ? 'tier-lists' : 'rankings';
     currentThread = null;
     dashboardMode = false;
     const dashboard = $('#dashboardPanel'); if (dashboard) dashboard.hidden = true;
     $('#threadDetail').hidden = true; $('#threadFeed').hidden = false; $('#typeSwitch').hidden = filter !== 'all';
-    $('#pageTitle').textContent = filter === 'poll' ? 'Polls' : filter === 'ranking' ? 'Rankings' : 'Fan questions, open floor.';
-    $('#breadcrumb').innerHTML = filter === 'poll' ? 'Discover <b>/</b> Polls' : filter === 'ranking' ? 'Discover <b>/</b> Rankings' : 'Discover <b>/</b> Community';
+    $('#pageTitle').textContent = filter === 'poll' ? 'Polls' : filter === 'ranking' ? 'Rankings' : filter === 'tier_list' ? 'Tier Lists' : 'Fan questions, open floor.';
+    $('#breadcrumb').innerHTML = filter === 'poll' ? 'Discover <b>/</b> Polls' : filter === 'ranking' ? 'Discover <b>/</b> Rankings' : filter === 'tier_list' ? 'Discover <b>/</b> Tier Lists' : 'Discover <b>/</b> Community';
     $$('.side-link[data-filter-link]').forEach(link => link.classList.toggle('active', link.dataset.filterLink === filter));
     $$('.nav [data-filter-link]').forEach(link => link.classList.toggle('current', link.dataset.filterLink === filter));
     $$('#typeSwitch button').forEach(button => button.classList.toggle('active', button.dataset.mode === filter));
@@ -223,7 +228,7 @@
     try {
       const rows = await api.listThreads(filter, searchText, ownThreads ? currentUser?.id : '');
       if (!rows.length) {
-        state.innerHTML = `<div class="empty"><strong>${searchText ? 'No matching threads' : 'Start the conversation'}</strong>${searchText ? 'Try another search.' : 'Create the first poll or ranking for your fandom.'}</div>`;
+        state.innerHTML = `<div class="empty"><strong>${searchText ? 'No matching threads' : 'Start the conversation'}</strong>${searchText ? 'Try another search.' : 'Create the first poll, ranking, or tier list for your fandom.'}</div>`;
         return;
       }
       state.hidden = true;
@@ -244,7 +249,7 @@
       if (shareThread) {
         const item = [...(shareThread.items || [])].sort((a,b) => a.position-b.position)[0];
         $('#sharePreviewTitle').textContent = shareThread.title;
-        $('#sharePreviewMeta').textContent = `${shareThread.thread_type === 'poll' ? 'Poll' : 'Ranking'} · ${shareThread.topic} · ${authorName(shareThread)}`;
+        $('#sharePreviewMeta').textContent = `${threadTypeLabel(shareThread.thread_type)} · ${shareThread.topic} · ${authorName(shareThread)}`;
         const art = $('.preview-art', $('#sharePreview'));
         if (item?.image_url) art.style.backgroundImage = `linear-gradient(0deg,#08090c85,transparent),url("${item.image_url.replace(/["\\]/g, '')}")`;
       } else {
@@ -312,7 +317,7 @@
       dashboard = document.createElement('section'); dashboard.id = 'dashboardPanel'; dashboard.className = 'dashboard-panel';
       $('#typeSwitch').after(dashboard);
     }
-    dashboard.innerHTML = `<div class="dashboard-top"><div><span class="eyebrow">${canCreate ? 'CREATOR WORKSPACE' : 'YOUR FANDOM ROOM'}</span><h2>${canCreate ? 'Create something fans can debate.' : 'The latest from your fandoms.'}</h2><p>${canCreate ? 'Publish a poll or ranking for the community.' : 'Catch up on the newest polls and rankings, and join the conversation.'}</p></div>${canCreate ? '<div class="dashboard-actions"><button class="create" data-dashboard-create="poll">＋ Create a poll</button><button class="create" data-dashboard-create="ranking">＋ Create a ranking</button></div>' : '<div class="dashboard-prompts"><button class="feature-upgrade" id="dashboardUpgrade">Upgrade to Premium</button><a class="feature-download" href="https://chromewebstore.google.com/detail/nbmmplanbdlgeacfdihflofadoeigelf?utm_source=item-share-cb" target="_blank" rel="noopener"><img src="images/chrome-icon.webp" alt="">Download Chrome extension ↗</a></div>'}</div><div class="dashboard-latest" id="dashboardLatest">Loading the latest polls and rankings…</div>`;
+    dashboard.innerHTML = `<div class="dashboard-top"><div><span class="eyebrow">${canCreate ? 'CREATOR WORKSPACE' : 'YOUR FANDOM ROOM'}</span><h2>${canCreate ? 'Create something fans can debate.' : 'The latest from your fandoms.'}</h2><p>${canCreate ? 'Publish a poll, ranking, or tier list for the community.' : 'Catch up on the newest polls, rankings, and tier lists, and join the conversation.'}</p></div>${canCreate ? '<div class="dashboard-actions"><button class="create" data-dashboard-create="poll">＋ Create a poll</button><button class="create" data-dashboard-create="ranking">＋ Create a ranking</button><button class="create" data-dashboard-create="tier_list">＋ Create a tier list</button></div>' : '<div class="dashboard-prompts"><button class="feature-upgrade" id="dashboardUpgrade">Upgrade to Premium</button><a class="feature-download" href="https://chromewebstore.google.com/detail/nbmmplanbdlgeacfdihflofadoeigelf?utm_source=item-share-cb" target="_blank" rel="noopener"><img src="images/chrome-icon.webp" alt="">Download Chrome extension ↗</a></div>'}</div><div class="dashboard-latest" id="dashboardLatest">Loading the latest polls and rankings…</div>`;
     dashboard.hidden = false;
     $$('[data-dashboard-create]', dashboard).forEach(button => button.addEventListener('click', () => requirePremium(() => { filter = button.dataset.dashboardCreate; openCreate(); $('#createType').value = filter; setCreateMode(filter); })));
     $('#dashboardUpgrade')?.addEventListener('click', () => openBackdrop('premiumBackdrop'));
@@ -326,10 +331,28 @@
   }
   function makeThreadCard(thread) {
     const card = document.createElement('article'); card.className = 'thread-card'; card.tabIndex = 0;
-    card.setAttribute('role', 'link'); card.setAttribute('aria-label', `Open ${thread.thread_type}: ${thread.title}`);
+    const typeLabel = threadTypeLabel(thread.thread_type);
+    card.setAttribute('role', 'link'); card.setAttribute('aria-label', `Open ${typeLabel.toLowerCase()}: ${thread.title}`);
     const name = authorName(thread); const items = [...(thread.items || [])].sort((a, b) => a.position - b.position);
-    const strip = items.slice(0, 4).map(item => `<div class="thumb"><img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.label)}" loading="lazy"></div>`).join('');
-    card.innerHTML = `<div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${thread.thread_type === 'poll' ? 'Poll' : 'Ranking'}</span></div><h2 class="thread-card-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="thread-desc">${escapeHtml(thread.context)}</p>` : ''}<div class="thumb-strip">${strip}</div><div class="thread-card-foot"><span>${items.length} choices</span><span>${thread.thread_type === 'poll' ? (thread.poll_mode === 'single' ? 'Choose one' : 'Choose multiple') : (thread.ranking_mode === 'full' ? 'Order every item' : 'Top three')}</span><span class="open-label">Open discussion&nbsp; ↗</span></div>`;
+    let mediaHtml = '';
+    let metaLeft = `${items.length} choices`;
+    let metaMid = thread.thread_type === 'poll' ? (thread.poll_mode === 'single' ? 'Choose one' : 'Choose multiple') : (thread.ranking_mode === 'full' ? 'Order every item' : 'Top three');
+    if (thread.thread_type === 'tier_list' && Array.isArray(thread.tier_config) && thread.tier_config.length) {
+      const tiers = thread.tier_config;
+      const miniRows = tiers.slice(0, 4).map(tier => {
+        const tierItems = items.filter(item => item.tier_key === tier.id);
+        const thumbs = tierItems.slice(0, 6).map(item => `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.label)}" loading="lazy">`).join('');
+        const extra = tierItems.length > 6 ? `<span class="tier-mini-more">+${tierItems.length - 6}</span>` : '';
+        return `<div class="tier-mini-row"><div class="tier-mini-label" style="background:${escapeHtml(tier.color || '#ff7f7f')}">${escapeHtml(tier.label || '')}</div><div class="tier-mini-items">${thumbs}${extra}</div></div>`;
+      }).join('');
+      mediaHtml = `<div class="tier-mini-preview">${miniRows}</div>`;
+      metaLeft = `${tiers.length} tiers · ${items.length} images`;
+      metaMid = 'Tier List';
+    } else {
+      const strip = items.slice(0, 4).map(item => `<div class="thumb"><img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.label)}" loading="lazy"></div>`).join('');
+      mediaHtml = `<div class="thumb-strip">${strip}</div>`;
+    }
+    card.innerHTML = `<div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${typeLabel}</span></div><h2 class="thread-card-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="thread-desc">${escapeHtml(thread.context)}</p>` : ''}${mediaHtml}<div class="thread-card-foot"><span>${metaLeft}</span><span>${metaMid}</span><span class="open-label">Open discussion&nbsp; ↗</span></div>`;
     card.addEventListener('click', () => routeToThread(thread.id));
     card.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); routeToThread(thread.id); } });
     return card;
@@ -361,8 +384,10 @@
     selectedPollItems = hasVoted ? myResponse.map(row => row.item_id) : [];
     if (hasVoted) { try { pollResults = await api.pollResults(thread.id); } catch {} }
     let communityRankings = [], feedback = { agree: 0, disagree: 0, my_vote: null };
-    if (thread.thread_type === 'ranking') {
-      try { communityRankings = await api.rankingResults(thread.id); } catch {}
+    if (thread.thread_type === 'ranking' || thread.thread_type === 'tier_list') {
+      if (thread.thread_type === 'ranking') {
+        try { communityRankings = await api.rankingResults(thread.id); } catch {}
+      }
       try { feedback = await api.rankingFeedback(thread.id) || feedback; } catch {}
     }
     let comments = [];
@@ -394,11 +419,48 @@
     $('#breadcrumb').innerHTML = `Discover <b>/</b> ${escapeHtml(thread.topic)}`;
     const pollResponseCount = pollResults.reduce((sum, row) => sum + Number(row.response_count || 0), 0);
     const pollResultLabel = thread.poll_mode === 'multiple' ? 'selections' : 'votes';
-    $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">← Back to discover</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${mode === 'poll' ? 'Poll' : 'Ranking'}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${mode === 'poll' ? `<div class="detail-items" id="pollChoices">${renderItems(thread, 'poll', hasVoted ? pollResults : [], selectedPollItems)}</div>` : `<div class="rank-list" id="rankingChoices">${rankingRows}</div><p class="rank-stat">${thread.ranking_mode === 'full' ? 'Reorder every item to submit your list.' : `Choose ${Math.min(3, items.length)} items and set their order.`}</p><div class="ranking-feedback"><strong>Do you agree with this ranking?</strong><div class="ranking-feedback-actions"><button type="button" data-ranking-opinion="agree" class="${feedback.my_vote === 'agree' ? 'selected' : ''}">Agree</button><button type="button" data-ranking-opinion="disagree" class="${feedback.my_vote === 'disagree' ? 'selected' : ''}">Disagree</button></div><div class="ranking-feedback-counts" ${feedback.my_vote ? '' : 'hidden'}><span>Agree <b>${Number(feedback.agree || 0)}</b></span><span>Disagree <b>${Number(feedback.disagree || 0)}</b></span></div></div>`}<div class="detail-actions"><span>${mode === 'poll' ? (hasVoted ? `${pollResponseCount} ${pollResultLabel} · results revealed` : 'Results are visible after your vote') : (hasResponse ? 'Your ranking is saved. You can update it.' : 'Rankings show each item’s community average.')}</span><button class="share-thread" id="shareThread">↗ Share thread</button></div><button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button><section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
+    const isTierList = mode === 'tier_list';
+    const bodySection = mode === 'poll'
+      ? `<div class="detail-items" id="pollChoices">${renderItems(thread, 'poll', hasVoted ? pollResults : [], selectedPollItems)}</div>`
+      : isTierList
+        ? `<div class="tier-remix-banner" id="tierRemixBanner" hidden><span><strong>Remix mode</strong> — Drag images, rename tiers, reorder rows, or download your own PNG.</span><div class="tier-detail-buttons"><button type="button" class="tier-action-btn" id="tierResetRemix">Reset</button><button type="button" class="tier-action-btn" id="tierExitRemix">Back to original</button></div></div><div id="tierListDetailBoard"></div><div class="tier-detail-bar"><div class="tier-detail-buttons"><button type="button" class="tier-action-btn primary" id="tierRemixToggle">✦ Remix / Make your own</button><button type="button" class="tier-action-btn" id="tierDownloadPng">↓ Download PNG</button></div></div><div class="ranking-feedback"><strong>Do you agree with this tier list?</strong><div class="ranking-feedback-actions"><button type="button" data-ranking-opinion="agree" class="${feedback.my_vote === 'agree' ? 'selected' : ''}">Agree</button><button type="button" data-ranking-opinion="disagree" class="${feedback.my_vote === 'disagree' ? 'selected' : ''}">Disagree</button></div><div class="ranking-feedback-counts" ${feedback.my_vote ? '' : 'hidden'}><span>Agree <b>${Number(feedback.agree || 0)}</b></span><span>Disagree <b>${Number(feedback.disagree || 0)}</b></span></div></div>`
+        : `<div class="rank-list" id="rankingChoices">${rankingRows}</div><p class="rank-stat">${thread.ranking_mode === 'full' ? 'Reorder every item to submit your list.' : `Choose ${Math.min(3, items.length)} items and set their order.`}</p><div class="ranking-feedback"><strong>Do you agree with this ranking?</strong><div class="ranking-feedback-actions"><button type="button" data-ranking-opinion="agree" class="${feedback.my_vote === 'agree' ? 'selected' : ''}">Agree</button><button type="button" data-ranking-opinion="disagree" class="${feedback.my_vote === 'disagree' ? 'selected' : ''}">Disagree</button></div><div class="ranking-feedback-counts" ${feedback.my_vote ? '' : 'hidden'}><span>Agree <b>${Number(feedback.agree || 0)}</b></span><span>Disagree <b>${Number(feedback.disagree || 0)}</b></span></div></div>`;
+    const detailStatus = mode === 'poll'
+      ? (hasVoted ? `${pollResponseCount} ${pollResultLabel} · results revealed` : 'Results are visible after your vote')
+      : isTierList
+        ? `${(thread.tier_config || []).length} tiers · ${items.length} images`
+        : (hasResponse ? 'Your ranking is saved. You can update it.' : 'Rankings show each item’s community average.');
+    $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">← Back to discover</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${threadTypeLabel(mode)}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${bodySection}<div class="detail-actions"><span>${detailStatus}</span><button class="share-thread" id="shareThread">↗ Share thread</button></div>${isTierList ? '' : `<button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button>`}<section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
     $('#backHome').addEventListener('click', () => { history.pushState(null, '', location.pathname); goHome(); });
     $('#shareThread').addEventListener('click', () => shareThread(thread));
-    $('#responseButton').addEventListener('click', () => requireAuth(() => submitResponse(thread)));
-    if (mode === 'ranking') $$('[data-ranking-opinion]').forEach(button => button.addEventListener('click', () => requireAuth(async () => {
+    $('#responseButton')?.addEventListener('click', () => requireAuth(() => submitResponse(thread)));
+    if (isTierList && globalThis.FandomRoomTierList) {
+      let remixing = false;
+      const mountDetailBoard = (editableMode) => {
+        detailTierBoard = globalThis.FandomRoomTierList.createBoard($('#tierListDetailBoard'), {
+          editable: editableMode,
+          allowUpload: editableMode,
+          tiers: Array.isArray(thread.tier_config) ? thread.tier_config : globalThis.FandomRoomTierList.DEFAULT_TIERS,
+          items,
+          onToast: toast
+        });
+        $('#tierRemixBanner').hidden = !editableMode;
+        $('#tierRemixToggle').textContent = editableMode ? 'Viewing your remix' : '✦ Remix / Make your own';
+        $('#tierRemixToggle').disabled = editableMode;
+      };
+      mountDetailBoard(false);
+      $('#tierRemixToggle').addEventListener('click', () => { remixing = true; mountDetailBoard(true); toast('Remix mode enabled — drag images or edit tiers!'); });
+      $('#tierResetRemix').addEventListener('click', () => { mountDetailBoard(true); toast('Reset to the creator’s tier list.'); });
+      $('#tierExitRemix').addEventListener('click', () => { remixing = false; mountDetailBoard(false); });
+      $('#tierDownloadPng').addEventListener('click', async () => {
+        const btn = $('#tierDownloadPng');
+        btn.disabled = true; btn.textContent = 'Generating PNG…';
+        try { await detailTierBoard.exportToPng(remixing ? `${thread.title} (Remix)` : thread.title); toast('Tier list PNG downloaded.'); }
+        catch { toast('Could not export PNG. Try again.'); }
+        finally { btn.disabled = false; btn.textContent = '↓ Download PNG'; }
+      });
+    }
+    if (mode === 'ranking' || isTierList) $$('[data-ranking-opinion]').forEach(button => button.addEventListener('click', () => requireAuth(async () => {
       try {
         await api.voteRankingFeedback(thread.id, button.dataset.rankingOpinion);
         const updated = await api.rankingFeedback(thread.id);
@@ -492,7 +554,7 @@
     dashboardMode = false;
     const dashboard = $('#dashboardPanel'); if (dashboard) dashboard.hidden = true;
     if (!keepOwnThreads) ownThreads = false;
-    const path = next === 'poll' ? '/polls' : next === 'ranking' ? '/rankings' : '/';
+    const path = next === 'poll' ? '/polls' : next === 'ranking' ? '/rankings' : next === 'tier_list' ? '/tier-lists' : '/';
     if (location.pathname !== path || location.search) history.pushState(null, '', path);
     goHome();
   }
@@ -528,28 +590,63 @@
   }
   function setCreateMode(type) {
     const ranking = type === 'ranking';
+    const tierList = type === 'tier_list';
+    const wide = ranking || tierList;
     $('[name="threadTypeChoice"][value="' + type + '"]').checked = true;
-    $('#createBackdrop').classList.toggle('ranking-workspace-open', ranking);
-    $('#createForm').classList.toggle('ranking-workspace-form', ranking);
-    $('#createHeading').textContent = ranking ? 'Build your ranking' : 'Start a thread';
-    $('#pollSettings').hidden = ranking; $('#rankingSettings').hidden = !ranking;
-    $('#choiceFieldLabel').firstChild.textContent = ranking ? 'Ranking chart ' : 'Choices and images ';
-    refreshChoiceRows();
+    $('#createBackdrop').classList.toggle('ranking-workspace-open', wide);
+    $('#createBackdrop').classList.toggle('tier-workspace-open', tierList);
+    $('#createForm').classList.toggle('ranking-workspace-form', wide);
+    $('#createHeading').textContent = tierList ? 'Build your tier list' : ranking ? 'Build your ranking' : 'Start a thread';
+    $('#pollSettings').hidden = wide;
+    $('#rankingSettings').hidden = !ranking;
+    $('#choiceFieldLabel').innerHTML = tierList
+      ? 'Tier list board <span class="field-hint">2–40 images · JPG, PNG, WebP or GIF · max 5 MB each</span>'
+      : ranking
+        ? 'Ranking chart <span class="field-hint">2–12 · JPG, PNG, WebP or GIF · max 5 MB each</span>'
+        : 'Choices and images <span class="field-hint">2–12 · JPG, PNG, WebP or GIF · max 5 MB each</span>';
+    $('#choiceFields').hidden = tierList;
+    $('#addChoice').hidden = tierList;
+    $('#tierListBuilder').hidden = !tierList;
+    if (tierList) {
+      $('#rankingEmptyHint').hidden = true;
+      if (!tierListBuilder && globalThis.FandomRoomTierList) {
+        tierListBuilder = globalThis.FandomRoomTierList.createBoard($('#tierListBuilder'), {
+          editable: true,
+          allowUpload: true,
+          onToast: toast
+        });
+      }
+    } else {
+      refreshChoiceRows();
+    }
   }
   function openCreate() {
     $('#createError').textContent = ''; $('#createForm').reset(); $('#choiceFields').innerHTML = '';
-    $('#createType').value = filter === 'ranking' ? 'ranking' : 'poll';
+    if (tierListBuilder) tierListBuilder.reset();
+    $('#createType').value = filter === 'tier_list' ? 'tier_list' : filter === 'ranking' ? 'ranking' : 'poll';
     if ($('#createType').value === 'poll') { addChoiceRow(); addChoiceRow(); }
     setCreateMode($('#createType').value); openBackdrop('createBackdrop'); $('#threadTitleInput').focus();
   }
   async function submitCreate(event) {
     event.preventDefault(); $('#createError').textContent = '';
-    const rows = $$('.choice-row', $('#choiceFields'));
-    const items = rows.map(row => ({ label: $('.choice-label', row).value, file: $('.choice-file', row).files[0] }));
-    if (items.length < 2) { $('#createError').textContent = 'Add at least two images to build this thread.'; return; }
-    if (items.some(item => !item.label.trim() || !item.file)) { $('#createError').textContent = 'Add a label and image for every choice.'; return; }
-    const type = $('#createType').value; const closeDays = Number($('#pollClose').value);
-    const draft = { type, title: $('#threadTitleInput').value.trim(), topic: $('#threadTopic').value.trim() || 'General', context: $('#threadContext').value.trim(), items,
+    const type = $('#createType').value;
+    let items = [];
+    let tiers = null;
+    if (type === 'tier_list') {
+      const data = tierListBuilder?.getData() || { tiers: [], items: [] };
+      tiers = data.tiers;
+      items = data.items;
+      if (items.length < 2) { $('#createError').textContent = 'Add at least two images to build a tier list.'; return; }
+      if (!items.some(item => item.tier_key)) { $('#createError').textContent = 'Drag at least one image into a tier before publishing.'; return; }
+      if (items.some(item => !item.file)) { $('#createError').textContent = 'Every image must be uploaded from your device.'; return; }
+    } else {
+      const rows = $$('.choice-row', $('#choiceFields'));
+      items = rows.map(row => ({ label: $('.choice-label', row).value, file: $('.choice-file', row).files[0] }));
+      if (items.length < 2) { $('#createError').textContent = 'Add at least two images to build this thread.'; return; }
+      if (items.some(item => !item.label.trim() || !item.file)) { $('#createError').textContent = 'Add a label and image for every choice.'; return; }
+    }
+    const closeDays = Number($('#pollClose').value);
+    const draft = { type, title: $('#threadTitleInput').value.trim(), topic: $('#threadTopic').value.trim() || 'General', context: $('#threadContext').value.trim(), items, tiers,
       pollMode: $('#pollMode').value, rankingMode: $('#rankingMode').value, closesAt: type === 'poll' && closeDays ? new Date(Date.now() + closeDays * 86400000).toISOString() : null };
     $('#publishThread').disabled = true; $('#publishThread').textContent = 'Publishing…';
     try {
