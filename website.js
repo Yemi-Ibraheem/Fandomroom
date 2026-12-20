@@ -198,7 +198,7 @@
   }
   function goHome() {
     const page = location.pathname.replace(/\/+$/, '').toLowerCase();
-    filter = page === '/polls' ? 'poll' : page === '/rankings' ? 'ranking' : page === '/tier-lists' ? 'tier_list' : 'all';
+    filter = page === '/polls' ? 'poll' : page === '/rankings' ? 'ranking' : (page === '/tier-lists' || page === '/tier-list') ? 'tier_list' : 'all';
     document.body.dataset.route = filter === 'all' ? 'home' : filter === 'poll' ? 'polls' : filter === 'tier_list' ? 'tier-lists' : 'rankings';
     currentThread = null;
     dashboardMode = false;
@@ -337,8 +337,8 @@
     $$('[data-dashboard-create]', dashboard).forEach(button => button.addEventListener('click', () => requirePremium(() => { filter = button.dataset.dashboardCreate; openCreate(); $('#createType').value = filter; setCreateMode(filter); })));
     $('#dashboardUpgrade')?.addEventListener('click', () => openBackdrop('premiumBackdrop'));
     try {
-      const [polls, rankings] = await Promise.all([api.listThreads('poll'), api.listThreads('ranking')]);
-      dashboard.querySelector('#dashboardLatest').innerHTML = [polls[0],rankings[0]].filter(Boolean).map(thread => `<button class="dashboard-thread" type="button" data-dashboard-thread="${escapeHtml(thread.id)}"><span>${thread.thread_type === 'poll' ? 'LATEST POLL' : 'LATEST RANKING'}</span><strong>${escapeHtml(thread.title)}</strong><small>${escapeHtml(thread.topic)} · ${timeAgo(thread.created_at)}</small></button>`).join('') || 'No polls or rankings have been posted yet.';
+      const [polls, rankings, tierLists] = await Promise.all([api.listThreads('poll'), api.listThreads('ranking'), api.listThreads('tier_list')]);
+      dashboard.querySelector('#dashboardLatest').innerHTML = [polls[0], rankings[0], tierLists[0]].filter(Boolean).map(thread => `<button class="dashboard-thread" type="button" data-dashboard-thread="${escapeHtml(thread.id)}"><span>${thread.thread_type === 'poll' ? 'LATEST POLL' : thread.thread_type === 'tier_list' ? 'LATEST TIER LIST' : 'LATEST RANKING'}</span><strong>${escapeHtml(thread.title)}</strong><small>${escapeHtml(thread.topic)} · ${timeAgo(thread.created_at)}</small></button>`).join('') || 'No polls, rankings, or tier lists have been posted yet.';
       $$('[data-dashboard-thread]', dashboard).forEach(button => button.addEventListener('click', () => routeToThread(button.dataset.dashboardThread)));
     } catch { dashboard.querySelector('#dashboardLatest').textContent = 'Could not load the latest posts.'; }
     renderFeed();
@@ -435,6 +435,13 @@
     const pollResponseCount = pollResults.reduce((sum, row) => sum + Number(row.response_count || 0), 0);
     const pollResultLabel = thread.poll_mode === 'multiple' ? 'selections' : 'votes';
     const isTierList = mode === 'tier_list';
+    const backTarget = isTierList ? 'tier_list' : mode === 'ranking' ? 'ranking' : mode === 'poll' ? 'poll' : 'all';
+    const backLabel = isTierList ? '← Back to tier lists'
+      : mode === 'ranking' ? '← Back to rankings'
+      : mode === 'poll' ? '← Back to polls'
+      : '← Back to discover';
+    $('#breadcrumb').innerHTML = `<a href="${isTierList ? '/tier-lists' : mode === 'ranking' ? '/rankings' : mode === 'poll' ? '/polls' : '/'}" data-crumb-back>${isTierList ? 'Tier Lists' : mode === 'ranking' ? 'Rankings' : mode === 'poll' ? 'Polls' : 'Discover'}</a> <b>/</b> ${escapeHtml(thread.topic)}`;
+    $('[data-crumb-back]', $('#breadcrumb'))?.addEventListener('click', event => { event.preventDefault(); setFilter(backTarget); });
     const bodySection = mode === 'poll'
       ? `<div class="detail-items" id="pollChoices">${renderItems(thread, 'poll', hasVoted ? pollResults : [], selectedPollItems)}</div>`
       : isTierList
@@ -445,12 +452,8 @@
       : isTierList
         ? `${(thread.tier_config || []).length} tiers · ${items.length} images`
         : (hasResponse ? 'Your ranking is saved. You can update it.' : 'Rankings show each item’s community average.');
-    const backLabel = location.pathname.replace(/\/+$/, '').toLowerCase() === '/rankings' ? '← Back to rankings'
-      : location.pathname.replace(/\/+$/, '').toLowerCase() === '/tier-lists' ? '← Back to tier lists'
-      : location.pathname.replace(/\/+$/, '').toLowerCase() === '/polls' ? '← Back to polls'
-      : '← Back to discover';
     $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">${backLabel}</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${threadTypeLabel(mode)}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${bodySection}<div class="detail-actions"><span>${detailStatus}</span><button class="share-thread" id="shareThread">↗ Share thread</button></div>${isTierList ? '' : `<button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button>`}<section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
-    $('#backHome').addEventListener('click', () => { history.pushState(null, '', location.pathname); goHome(); });
+    $('#backHome').addEventListener('click', () => setFilter(backTarget));
     $('#shareThread').addEventListener('click', () => shareThread(thread));
     $('#responseButton')?.addEventListener('click', () => requireAuth(() => submitResponse(thread)));
     if (isTierList && globalThis.FandomRoomTierList) {
@@ -619,7 +622,7 @@
     $('#pollSettings').hidden = wide;
     $('#rankingSettings').hidden = !ranking;
     $('#choiceFieldLabel').innerHTML = tierList
-      ? 'Tier list board <span class="field-hint">2–40 images · JPG, PNG, WebP or GIF · max 5 MB each</span>'
+      ? 'Tier list board <span class="field-hint">2–100 images · JPG, PNG, WebP or GIF · max 5 MB each</span>'
       : ranking
         ? 'Ranking chart <span class="field-hint">2–12 · JPG, PNG, WebP or GIF · max 5 MB each</span>'
         : 'Choices and images <span class="field-hint">2–12 · JPG, PNG, WebP or GIF · max 5 MB each</span>';

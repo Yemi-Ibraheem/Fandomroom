@@ -67,8 +67,8 @@ begin
 
   v_count := pg_catalog.jsonb_array_length(p_items);
   if p_thread_type = 'tier_list' then
-    if v_count < 2 or v_count > 40 then
-      raise exception 'Add between 2 and 40 images to a tier list.';
+    if v_count < 2 or v_count > 100 then
+      raise exception 'Add between 2 and 100 images to a tier list.';
     end if;
     if p_poll_mode is not null or p_ranking_mode is not null or p_closes_at is not null then
       raise exception 'Invalid settings for a tier list.';

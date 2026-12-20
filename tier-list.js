@@ -33,7 +33,7 @@
   function createTierListBoard(container, options = {}) {
     const editable = options.editable !== false;
     const allowUpload = options.allowUpload !== false;
-    const maxItems = options.maxItems || 40;
+    const maxItems = options.maxItems || 100;
     const maxTiers = options.maxTiers || 12;
     const onToast = options.onToast || (() => {});
 
@@ -194,7 +194,7 @@
           <div class="tier-row ${editable ? '' : 'readonly'}" data-tier-row="${escapeHtml(tier.id)}">
             <div class="tier-label-cell" style="--tier-color: ${escapeHtml(tier.color)}">
               ${editable
-                ? `<textarea class="tier-label-input" data-tier-label="${escapeHtml(tier.id)}" maxlength="40" rows="2" aria-label="Tier name">${escapeHtml(tier.label)}</textarea>`
+                ? `<textarea class="tier-label-input" data-tier-label="${escapeHtml(tier.id)}" maxlength="40" rows="1" aria-label="Tier name">${escapeHtml(tier.label)}</textarea>`
                 : `<span class="tier-label-text">${escapeHtml(tier.label)}</span>`
               }
             </div>
@@ -284,11 +284,17 @@
     function bindEvents() {
       if (!editable) return;
 
-      // Tier label editing (without full re-render on each keystroke so focus stays smooth)
+      // Tier label editing + auto-size height so the label stays centered inside the solid color cell
+      const autoSizeLabel = el => {
+        el.style.height = 'auto';
+        el.style.height = `${Math.max(26, el.scrollHeight)}px`;
+      };
       container.querySelectorAll('[data-tier-label]').forEach(textarea => {
+        autoSizeLabel(textarea);
         textarea.addEventListener('input', event => {
           const tier = tiers.find(t => t.id === textarea.dataset.tierLabel);
           if (tier) tier.label = event.target.value;
+          autoSizeLabel(textarea);
         });
       });
 
