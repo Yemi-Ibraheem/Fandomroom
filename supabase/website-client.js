@@ -188,8 +188,8 @@
       throw error;
     }
   }
-  const threadSelectWithTiers = 'id,thread_type,title,context,topic,anime_slug,poll_mode,ranking_mode,tier_config,closes_at,created_at,author:profiles!threads_author_id_fkey(username),items:thread_items!thread_items_thread_id_fkey(id,label,image_url,position,tier_key)';
-  const threadSelectLegacy = 'id,thread_type,title,context,topic,anime_slug,poll_mode,ranking_mode,closes_at,created_at,author:profiles!threads_author_id_fkey(username),items:thread_items!thread_items_thread_id_fkey(id,label,image_url,position)';
+  const threadSelectWithTiers = 'id,author_id,thread_type,title,context,topic,anime_slug,poll_mode,ranking_mode,tier_config,share_image_url,closes_at,created_at,author:profiles!threads_author_id_fkey(username),items:thread_items!thread_items_thread_id_fkey(id,label,image_url,position,tier_key)';
+  const threadSelectLegacy = 'id,author_id,thread_type,title,context,topic,anime_slug,poll_mode,ranking_mode,closes_at,created_at,author:profiles!threads_author_id_fkey(username),items:thread_items!thread_items_thread_id_fkey(id,label,image_url,position)';
   let supportsTierSchema = null;
   async function listThreads(type = 'all', query = '', authorId = '') {
     const base = { order: 'created_at.desc', limit: '40' };
@@ -231,6 +231,20 @@
       throw error;
     }
   }
+  async function updateThreadShareImage(threadId, imageOrFile) {
+    const active = await getSession();
+    if (!active) throw new Error('Sign in to change the preview thumbnail.');
+    let imageUrl = null;
+    if (imageOrFile instanceof File) {
+      imageUrl = await uploadImage(imageOrFile, active.user.id, threadId, 'share');
+    } else if (typeof imageOrFile === 'string' && imageOrFile.trim()) {
+      imageUrl = imageOrFile.trim();
+    }
+    return request('rpc/update_fandomroom_thread_share_image', {
+      method: 'POST',
+      body: JSON.stringify({ p_thread_id: threadId, p_share_image_url: imageUrl })
+    }, true);
+  }
   async function loadMyResponse(id) {
     const active = await getSession();
     if (!active) return [];
@@ -265,5 +279,5 @@
   async function uploadBlogCover(file, ownerId) { if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) throw new Error('Use a JPG, PNG or WebP cover image up to 5 MB.'); const ext = file.type.split('/')[1].replace('jpeg','jpg'); const path = `${ownerId}/${crypto.randomUUID()}.${ext}`; const active = await getSession(); const response = await fetch(`${baseUrl}/storage/v1/object/blog-images/${path}`, { method:'POST', headers:{ apikey:apiKey, Authorization:`Bearer ${active.access_token}`, 'Content-Type':file.type }, body:file }); if (!response.ok) { const err=await response.json().catch(()=>({})); throw new Error(err.message || 'Could not upload the cover image.'); } return `${baseUrl}/storage/v1/object/public/blog-images/${path}`; }
   async function listBlogComments(postId) { return request(`blog_comments?${params({ select: 'id,body,created_at,author:profiles!blog_comments_author_id_fkey(username)', post_id: `eq.${postId}`, order: 'created_at.asc' })}`); }
   async function addBlogComment(postId, body) { const active = await getSession(); if (!active) throw new Error('Sign in to comment.'); return request('blog_comments', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ post_id:postId, author_id:active.user.id, body }) }, true); }
-  globalThis.FandomRoomWeb = { configured: Boolean(baseUrl && apiKey), getSession, resumeLinkSession, signUp, signIn, requestPasswordReset, updatePassword, signInWithGoogle, isUsernameAvailable, signOut, createThread, listThreads, loadThread, loadMyResponse, pollResults, rankingResults, rankingFeedback, voteRankingFeedback, vote, rank, loadComments, addComment, listArticles, loadArticle, isBlogEditor, saveArticle, uploadBlogCover, listBlogComments, addBlogComment };
+  globalThis.FandomRoomWeb = { configured: Boolean(baseUrl && apiKey), getSession, resumeLinkSession, signUp, signIn, requestPasswordReset, updatePassword, signInWithGoogle, isUsernameAvailable, signOut, createThread, listThreads, loadThread, updateThreadShareImage, loadMyResponse, pollResults, rankingResults, rankingFeedback, voteRankingFeedback, vote, rank, loadComments, addComment, listArticles, loadArticle, isBlogEditor, saveArticle, uploadBlogCover, listBlogComments, addBlogComment };
 })();

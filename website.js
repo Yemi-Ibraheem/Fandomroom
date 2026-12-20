@@ -22,6 +22,8 @@
   let tierListBuilder = null;
   let rankingBuilder = null;
   let detailTierBoard = null;
+  let sharePreviewThread = null;
+  let editingShareThread = null;
   const translationLanguages = {
     fr: { flag: '🇫🇷', name: 'French' },
     es: { flag: '🇪🇸', name: 'Spanish' },
@@ -251,6 +253,83 @@
       state.innerHTML = `<div class="empty"><strong>Threads could not load</strong>${escapeHtml(niceError(error))}</div>`;
     }
   }
+  function threadShareImage(thread) {
+    if (!thread) return '';
+    if (thread.share_image_url) return thread.share_image_url;
+    return [...(thread.items || [])].sort((a, b) => a.position - b.position)[0]?.image_url || '';
+  }
+  function updateSharePreviewCard(thread) {
+    sharePreviewThread = thread || null;
+    const art = $('.preview-art', $('#sharePreview'));
+    const editBtn = $('#changeShareThumb');
+    if (thread) {
+      const imageUrl = threadShareImage(thread);
+      $('#sharePreviewTitle').textContent = thread.title;
+      $('#sharePreviewMeta').textContent = `${threadTypeLabel(thread.thread_type)} · ${thread.topic} · ${authorName(thread)}`;
+      art.style.backgroundImage = imageUrl ? `linear-gradient(0deg,#08090c85,transparent),url("${imageUrl.replace(/["\\]/g, '')}")` : '';
+      if (editBtn) editBtn.hidden = false;
+    } else {
+      $('#sharePreviewTitle').textContent = currentUser ? 'Your first post will appear here.' : 'Sign in and create a post to preview it here.';
+      $('#sharePreviewMeta').textContent = 'Your own latest poll, ranking, or tier list will be shown in this social preview.';
+      art.style.backgroundImage = '';
+      if (editBtn) editBtn.hidden = true;
+    }
+  }
+  function renderShareThumbModal() {
+    const thread = editingShareThread;
+    if (!thread) return;
+    const activeUrl = threadShareImage(thread);
+    const liveArt = $('#shareThumbLiveArt');
+    liveArt.style.backgroundImage = activeUrl ? `linear-gradient(0deg,#08090c85,transparent),url("${activeUrl.replace(/["\\]/g, '')}")` : '';
+    $('#shareThumbLiveTitle').textContent = thread.title;
+    $('#shareThumbLiveMeta').textContent = `${threadTypeLabel(thread.thread_type)} · ${thread.topic} · ${authorName(thread)}`;
+    $('#shareThumbResetBtn').hidden = !thread.share_image_url;
+    $('#shareThumbError').textContent = '';
+    const items = [...(thread.items || [])].sort((a, b) => a.position - b.position);
+    const grid = $('#shareThumbGrid');
+    $('#shareThumbChoicesWrap').hidden = !items.length;
+    grid.innerHTML = items.map(item => `
+      <button type="button" class="share-thumb-option ${activeUrl === item.image_url ? 'active' : ''}" data-pick-thumb="${escapeHtml(item.image_url)}" title="Use ${escapeHtml(item.label)}">
+        <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.label)}" loading="lazy">
+        <span>${escapeHtml(item.label)}</span>
+      </button>
+    `).join('');
+    $$('[data-pick-thumb]', grid).forEach(btn => btn.addEventListener('click', () => saveShareThumbnail(btn.dataset.pickThumb)));
+  }
+  function openShareThumbPicker(thread) {
+    if (!thread) return;
+    editingShareThread = thread;
+    renderShareThumbModal();
+    openBackdrop('shareThumbBackdrop');
+  }
+  async function saveShareThumbnail(imageOrFile) {
+    if (!editingShareThread) return;
+    const uploadBtn = $('#shareThumbUploadBtn');
+    const resetBtn = $('#shareThumbResetBtn');
+    $('#shareThumbError').textContent = '';
+    uploadBtn.disabled = true;
+    resetBtn.disabled = true;
+    uploadBtn.textContent = imageOrFile instanceof File ? 'Uploading…' : 'Saving…';
+    try {
+      const savedUrl = await api.updateThreadShareImage(editingShareThread.id, imageOrFile);
+      editingShareThread.share_image_url = savedUrl || null;
+      if (sharePreviewThread && sharePreviewThread.id === editingShareThread.id) {
+        sharePreviewThread.share_image_url = editingShareThread.share_image_url;
+        updateSharePreviewCard(sharePreviewThread);
+      }
+      if (currentThread && currentThread.id === editingShareThread.id) {
+        currentThread.share_image_url = editingShareThread.share_image_url;
+      }
+      renderShareThumbModal();
+      toast(savedUrl ? 'Social preview thumbnail updated.' : 'Social preview thumbnail reset to default.');
+    } catch (error) {
+      $('#shareThumbError').textContent = niceError(error);
+    } finally {
+      uploadBtn.disabled = false;
+      resetBtn.disabled = false;
+      uploadBtn.textContent = '＋ Upload custom image';
+    }
+  }
   async function loadLandingHighlights() {
     try {
       const [polls, rankings] = await Promise.all([api.listThreads('poll'), api.listThreads('ranking')]);
@@ -259,18 +338,7 @@
       renderFeaturedPoll();
       renderFeaturedRanking();
       const mine = currentUser ? await api.listThreads('all', '', currentUser.id) : [];
-      const shareThread = mine[0] || null;
-      if (shareThread) {
-        const item = [...(shareThread.items || [])].sort((a,b) => a.position-b.position)[0];
-        $('#sharePreviewTitle').textContent = shareThread.title;
-        $('#sharePreviewMeta').textContent = `${threadTypeLabel(shareThread.thread_type)} · ${shareThread.topic} · ${authorName(shareThread)}`;
-        const art = $('.preview-art', $('#sharePreview'));
-        if (item?.image_url) art.style.backgroundImage = `linear-gradient(0deg,#08090c85,transparent),url("${item.image_url.replace(/["\\]/g, '')}")`;
-      } else {
-        $('#sharePreviewTitle').textContent = currentUser ? 'Your first post will appear here.' : 'Sign in and create a post to preview it here.';
-        $('#sharePreviewMeta').textContent = 'Your own latest poll or ranking will be shown in this social preview.';
-        $('.preview-art', $('#sharePreview')).style.backgroundImage = '';
-      }
+      updateSharePreviewCard(mine[0] || null);
     } catch {
       $('#featuredPollContent').innerHTML = '<p class="feature-loading">The latest poll will appear here when the community has posted one.</p>';
       $('#featuredRankingContent').innerHTML = '<p class="feature-loading">The latest ranking will appear here when the community has posted one.</p>';
@@ -453,9 +521,11 @@
       : isTierList
         ? `${(thread.tier_config || []).length} tiers · ${items.length} images`
         : (hasResponse ? 'Your ranking is saved. You can update it.' : 'Rankings show each item’s community average.');
-    $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">${backLabel}</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${threadTypeLabel(mode)}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${bodySection}<div class="detail-actions"><span>${detailStatus}</span><button class="share-thread" id="shareThread">↗ Share thread</button></div>${isTierList ? '' : `<button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button>`}<section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
+    const isOwner = Boolean(currentUser && thread.author_id && currentUser.id === thread.author_id);
+    $('#threadDetail').innerHTML = `<article class="thread-detail" data-thread-id="${thread.id}"><button class="back-link" id="backHome">${backLabel}</button><div class="thread-top"><div class="avatar">${escapeHtml(initials(name))}</div><div><div class="author">${escapeHtml(name)}</div><div class="meta">${escapeHtml(timeAgo(thread.created_at))} · ${escapeHtml(thread.topic)}</div></div><span class="type-tag">${threadTypeLabel(mode)}</span></div><span class="detail-topic">${escapeHtml(thread.topic)}</span><h2 class="thread-title">${escapeHtml(thread.title)}</h2>${thread.context ? `<p class="detail-context">${escapeHtml(thread.context)}</p>` : ''}${bodySection}<div class="detail-actions"><span>${detailStatus}</span><div class="detail-share-group">${isOwner ? '<button type="button" class="share-thread" id="editThreadShareThumb">Change thumbnail</button>' : ''}<button class="share-thread" id="shareThread">↗ Share thread</button></div></div>${isTierList ? '' : `<button class="response-button" id="responseButton" ${closed ? 'disabled' : ''}>${responseAction}</button>`}<section class="discussion"><div class="discussion-head"><h3>Discussion</h3><span>${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}</span></div><div id="commentList">${renderComments(comments)}</div><form class="comment-form" id="commentForm"><input maxlength="2000" placeholder="Add to the discussion…" aria-label="Add to the discussion"><button>Reply</button></form></section></article>`;
     $('#backHome').addEventListener('click', () => setFilter(backTarget));
     $('#shareThread').addEventListener('click', () => shareThread(thread));
+    $('#editThreadShareThumb')?.addEventListener('click', () => openShareThumbPicker(thread));
     $('#responseButton')?.addEventListener('click', () => requireAuth(() => submitResponse(thread)));
     if (isTierList && globalThis.FandomRoomTierList) {
       let remixing = false;
@@ -819,13 +889,24 @@
     $$('#typeSwitch button').forEach(button => button.addEventListener('click', () => setFilter(button.dataset.mode)));
     $$('[data-filter-link]').forEach(link => link.addEventListener('click', event => { event.preventDefault(); setFilter(link.dataset.filterLink); }));
     $('#myThreads').addEventListener('click', () => { if (!currentUser) { pendingAction = openDashboard; openAuth(); return; } openDashboard(); });
+    $('#changeShareThumb')?.addEventListener('click', () => {
+      if (sharePreviewThread) openShareThumbPicker(sharePreviewThread);
+    });
+    $('#shareThumbUploadBtn')?.addEventListener('click', () => $('#shareThumbFileInput')?.click());
+    $('#shareThumbFileInput')?.addEventListener('change', event => {
+      const file = event.target.files?.[0];
+      if (file) saveShareThumbnail(file);
+      event.target.value = '';
+    });
+    $('#shareThumbResetBtn')?.addEventListener('click', () => saveShareThumbnail(null));
+    $$('[data-close="shareThumb"]').forEach(button => button.addEventListener('click', () => closeBackdrop('shareThumbBackdrop')));
     $$('[data-close="auth"]').forEach(button => button.addEventListener('click', () => closeBackdrop('authBackdrop')));
     $$('[data-close="premium"]').forEach(button => button.addEventListener('click', () => closeBackdrop('premiumBackdrop')));
     $$('[data-close="create"]').forEach(button => button.addEventListener('click', () => closeBackdrop('createBackdrop')));
     $$('.modal-backdrop').forEach(backdrop => backdrop.addEventListener('click', event => { if (event.target === backdrop) closeBackdrop(backdrop.id); }));
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;
-      ['createBackdrop', 'authBackdrop', 'premiumBackdrop'].forEach(closeBackdrop);
+      ['createBackdrop', 'authBackdrop', 'premiumBackdrop', 'shareThumbBackdrop'].forEach(closeBackdrop);
     });
     window.addEventListener('popstate', renderRoute);
   }
