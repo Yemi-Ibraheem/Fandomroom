@@ -20,6 +20,7 @@
   let featuredPollSelection = [];
   let toastTimer;
   let tierListBuilder = null;
+  let rankingBuilder = null;
   let detailTierBoard = null;
   const translationLanguages = {
     fr: { flag: '🇫🇷', name: 'French' },
@@ -121,7 +122,7 @@
     if (!el) return;
     el.classList.remove('open');
     if (id === 'createBackdrop') {
-      el.classList.remove('ranking-workspace-open', 'tier-workspace-open');
+      el.classList.remove('ranking-workspace-open', 'ranking-builder-open', 'tier-workspace-open');
     }
   }
   function requireAuth(action) {
@@ -616,6 +617,7 @@
     const wide = ranking || tierList;
     $('[name="threadTypeChoice"][value="' + type + '"]').checked = true;
     $('#createBackdrop').classList.toggle('ranking-workspace-open', wide);
+    $('#createBackdrop').classList.toggle('ranking-builder-open', ranking);
     $('#createBackdrop').classList.toggle('tier-workspace-open', tierList);
     $('#createForm').classList.toggle('ranking-workspace-form', wide);
     $('#createHeading').textContent = tierList ? 'Build your tier list' : ranking ? 'Build your ranking' : 'Start a thread';
@@ -624,17 +626,24 @@
     $('#choiceFieldLabel').innerHTML = tierList
       ? 'Tier list board <span class="field-hint">2–100 images · JPG, PNG, WebP or GIF · max 5 MB each</span>'
       : ranking
-        ? 'Ranking chart <span class="field-hint">2–12 · JPG, PNG, WebP or GIF · max 5 MB each</span>'
+        ? 'Ranking chart <span class="field-hint">2–100 ranked slots · JPG, PNG, WebP or GIF · max 5 MB each</span>'
         : 'Choices and images <span class="field-hint">2–12 · JPG, PNG, WebP or GIF · max 5 MB each</span>';
-    $('#choiceFields').hidden = tierList;
-    $('#addChoice').hidden = tierList;
+    $('#choiceFields').hidden = wide;
+    $('#addChoice').hidden = wide;
+    $('#rankingEmptyHint').hidden = true;
+    $('#rankingBuilder').hidden = !ranking;
     $('#tierListBuilder').hidden = !tierList;
     if (tierList) {
-      $('#rankingEmptyHint').hidden = true;
       if (!tierListBuilder && globalThis.FandomRoomTierList) {
         tierListBuilder = globalThis.FandomRoomTierList.createBoard($('#tierListBuilder'), {
           editable: true,
           allowUpload: true,
+          onToast: toast
+        });
+      }
+    } else if (ranking) {
+      if (!rankingBuilder && globalThis.FandomRoomRankingBuilder) {
+        rankingBuilder = globalThis.FandomRoomRankingBuilder.createBuilder($('#rankingBuilder'), {
           onToast: toast
         });
       }
@@ -645,6 +654,7 @@
   function openCreate() {
     $('#createError').textContent = ''; $('#createForm').reset(); $('#choiceFields').innerHTML = '';
     if (tierListBuilder) tierListBuilder.reset();
+    if (rankingBuilder) rankingBuilder.reset();
     $('#createType').value = filter === 'tier_list' ? 'tier_list' : filter === 'ranking' ? 'ranking' : 'poll';
     if ($('#createType').value === 'poll') { addChoiceRow(); addChoiceRow(); }
     setCreateMode($('#createType').value); openBackdrop('createBackdrop'); $('#threadTitleInput').focus();
@@ -661,6 +671,10 @@
       if (items.length < 2) { $('#createError').textContent = 'Add at least two images to build a tier list.'; return; }
       if (!items.some(item => item.tier_key)) { $('#createError').textContent = 'Drag at least one image into a tier before publishing.'; return; }
       if (items.some(item => !item.file)) { $('#createError').textContent = 'Every image must be uploaded from your device.'; return; }
+    } else if (type === 'ranking') {
+      items = rankingBuilder?.getItems() || [];
+      if (items.length < 2) { $('#createError').textContent = 'Drag at least two images into ranking slots before publishing.'; return; }
+      if (items.some(item => !item.label.trim() || !item.file)) { $('#createError').textContent = 'Make sure every ranked slot has a name and an uploaded image.'; return; }
     } else {
       const rows = $$('.choice-row', $('#choiceFields'));
       items = rows.map(row => ({ label: $('.choice-label', row).value, file: $('.choice-file', row).files[0] }));
